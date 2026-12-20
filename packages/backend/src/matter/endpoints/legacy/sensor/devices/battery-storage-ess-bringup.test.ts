@@ -13,6 +13,7 @@ import { BridgeDataProvider } from "../../../../../services/bridges/bridge-data-
 import { EntityStateProvider } from "../../../../../services/bridges/entity-state-provider.js";
 import { HomeAssistantActions } from "../../../../../services/home-assistant/home-assistant-actions.js";
 import { HomeAssistantConfig } from "../../../../../services/home-assistant/home-assistant-config.js";
+import { HomeAssistantEntityBehavior } from "../../../../behaviors/home-assistant-entity-behavior.js";
 import { AggregatorEndpoint } from "../../../aggregator-endpoint.js";
 import { createLegacyEndpointType } from "../../create-legacy-endpoint-type.js";
 
@@ -97,10 +98,10 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function batteryEntity(): HomeAssistantEntityInformation {
+function batteryEntity(value = BATTERY_STATE): HomeAssistantEntityInformation {
   const state = {
     entity_id: BATTERY,
-    state: BATTERY_STATE,
+    state: value,
     attributes: {
       friendly_name: "Home Battery",
       device_class: "battery",
@@ -182,6 +183,24 @@ describe("battery storage ESS bring-up (#386)", () => {
     );
     // No mapped energy entity, so no energy cluster advertising a fake zero.
     expect("electricalEnergyMeasurement" in state).toBe(false);
+  });
+
+  it.each([
+    "",
+    " ",
+  ])("keeps the battery percent on a blank state %j", async (blank) => {
+    const endpoint = await mount({
+      entityId: BATTERY,
+      batteryPowerEntity: BATTERY_POWER,
+    });
+    await endpoint.setStateOf(HomeAssistantEntityBehavior, {
+      entity: batteryEntity(blank),
+    });
+    await delay(50);
+
+    // biome-ignore lint/suspicious/noExplicitAny: read cluster state
+    const state = endpoint.state as any;
+    expect(state.powerSource.batPercentRemaining).toBe(EXPECTED_BAT_PERCENT);
   });
 
   it("keeps a plain battery as BatterySensorType without electrical clusters", async () => {

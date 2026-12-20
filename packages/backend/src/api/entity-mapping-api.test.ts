@@ -65,6 +65,12 @@ function put(entityId: string, body: object) {
   });
 }
 describe("conflict-safe bundle creation", () => {
+  it("preserves the climate off guard in mapping updates", async () => {
+    expect(
+      (await put("climate.office", { climateBlockOff: true })).status,
+    ).toBe(200);
+    expect(mappings.get("climate.office")?.climateBlockOff).toBe(true);
+  });
   it("preserves deliberate shared companions on unrelated edits", async () => {
     const original = {
       entityId: "sensor.temperature",
