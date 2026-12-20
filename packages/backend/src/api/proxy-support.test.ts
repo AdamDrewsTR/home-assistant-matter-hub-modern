@@ -1,13 +1,13 @@
 import type express from "express";
 import { describe, expect, it, vi } from "vitest";
-import { supportIngress, supportProxyLocation } from "./proxy-support.js";
+import { supportProxyPrefix } from "./proxy-support.js";
 
-function request(headers: Record<string, string>, baseUrl = "/") {
+function request(headers: Record<string, string>, baseUrl = "/", url = "/") {
   return {
     headers,
     baseUrl,
     originalUrl: "/",
-    url: "/",
+    url,
     header(name: string) {
       return headers[name];
     },
@@ -15,39 +15,43 @@ function request(headers: Record<string, string>, baseUrl = "/") {
 }
 
 describe("proxy support", () => {
-  it("does not apply x-forwarded-prefix twice after Home Assistant ingress", () => {
-    const ingress = "/api/hassio_ingress/token";
+  it("prefers x-forwarded-prefix and does not double the ingress prefix", () => {
+    const prefix = "/api/hassio_ingress/token";
     const req = request({
-      "x-ingress-path": ingress,
-      "x-forwarded-prefix": ingress,
+      "x-forwarded-prefix": prefix,
+      "x-ingress-path": prefix,
     });
     const next = vi.fn();
 
-    supportIngress(req, {} as express.Response, next);
+    supportProxyPrefix(req, {} as express.Response, next);
+
     expect(next).toHaveBeenCalledOnce();
-    expect(req.baseUrl).toBe(`${ingress}/`);
-
-    const proxyNext = vi.fn();
-    supportProxyLocation(req, {} as express.Response, proxyNext);
-
-    expect(proxyNext).toHaveBeenCalledOnce();
-    expect(req.baseUrl).toBe(`${ingress}/`);
+    expect(req.baseUrl).toBe(prefix);
   });
 
-  it("supports x-forwarded-prefix for a standalone reverse proxy", () => {
-    const req = request({ "x-forwarded-prefix": "/hamh" }, "/");
+  it("supports a stripped standalone proxy prefix", () => {
+    const req = request({ "x-forwarded-prefix": "/hamh" }, "/", "/api/health");
     const next = vi.fn();
+
+    supportProxyPrefix(req, {} as express.Response, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(req.baseUrl).toBe("/hamh");
+    expect(req.url).toBe("/api/health");
+  });
+
+  it("rejects unsafe proxy prefixes", () => {
+    const req = request({ "x-forwarded-prefix": "https://evil.example" });
     const res = {
       status: vi.fn().mockReturnThis(),
       contentType: vi.fn().mockReturnThis(),
       send: vi.fn().mockReturnThis(),
     } as unknown as express.Response;
-    req.url = "/hamh/api/health";
+    const next = vi.fn();
 
-    supportProxyLocation(req, res, next);
+    supportProxyPrefix(req, res, next);
 
-    expect(next).toHaveBeenCalledOnce();
-    expect(req.baseUrl).toBe("/hamh");
-    expect(req.url).toBe("/api/health");
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
   });
 });
