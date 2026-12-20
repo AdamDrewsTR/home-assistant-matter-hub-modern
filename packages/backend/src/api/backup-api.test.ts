@@ -151,6 +151,7 @@ const legacyMapping: EntityMappingConfig = {
   cleanedAreaEntity: "sensor.cleaned_area",
   climateKeepModeOnIdle: true,
   climateForceTurnOn: true,
+  climateBlockOff: true,
   climateExposeFan: true,
   fanRestoreSpeedOnPowerOn: true,
   composeDevice: true,
