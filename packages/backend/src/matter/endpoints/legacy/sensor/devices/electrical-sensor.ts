@@ -45,9 +45,9 @@ class StandalonePowerServer extends PowerFeaturedBase {
 
   private update(entity: HomeAssistantEntityInformation) {
     const patch: {
-      activePower?: number;
-      voltage?: number;
-      activeCurrent?: number;
+      activePower?: number | null;
+      voltage?: number | null;
+      activeCurrent?: number | null;
     } = {};
 
     // Primary sensor: value goes to the attribute for its own device_class.
@@ -57,13 +57,18 @@ class StandalonePowerServer extends PowerFeaturedBase {
     const dc = attrs?.device_class;
     const primary = entity.state?.state;
     const unit = attrs?.unit_of_measurement;
-    if (primary != null && !Number.isNaN(+primary)) {
+    if (primary != null) {
+      // unavailable or unknown clears the reading instead of freezing the last one
+      const reading = (quantity: "power" | "voltage" | "current") =>
+        primary.trim() === "" || Number.isNaN(+primary)
+          ? null
+          : toMatterMilli(+primary, quantity, unit);
       if (dc === SensorDeviceClass.power) {
-        patch.activePower = toMatterMilli(+primary, "power", unit);
+        patch.activePower = reading("power");
       } else if (dc === SensorDeviceClass.voltage) {
-        patch.voltage = toMatterMilli(+primary, "voltage", unit);
+        patch.voltage = reading("voltage");
       } else if (dc === SensorDeviceClass.current) {
-        patch.activeCurrent = toMatterMilli(+primary, "current", unit);
+        patch.activeCurrent = reading("current");
       }
     }
 
@@ -178,7 +183,7 @@ class StandaloneEnergyServer extends EnergyFeaturedBase {
       | undefined;
     if (attrs?.device_class === SensorDeviceClass.energy) {
       const state = entity.state?.state;
-      if (state != null && !Number.isNaN(+state)) {
+      if (state != null && state.trim() !== "" && !Number.isNaN(+state)) {
         energyMwh = toMatterMilli(+state, "energy", attrs.unit_of_measurement);
       }
     }
