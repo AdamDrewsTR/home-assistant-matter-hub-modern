@@ -3,6 +3,7 @@ import type express from "express";
 
 const ingressPath = "x-ingress-path";
 const forwardedPrefix = "x-forwarded-prefix";
+const ingressRequests = new WeakSet<express.Request>();
 
 export function supportIngress(
   req: express.Request,
@@ -17,6 +18,7 @@ export function supportIngress(
     return next();
   }
   const baseUrl = buildPath(prefix, req.baseUrl);
+  ingressRequests.add(req);
   req.baseUrl = baseUrl;
   req.originalUrl = buildPath(baseUrl, req.url);
   req.url = buildPath(req.url);
@@ -28,6 +30,9 @@ export function supportProxyLocation(
   res: express.Response,
   next: express.NextFunction,
 ) {
+  if (ingressRequests.has(req)) {
+    return next();
+  }
   if (!(forwardedPrefix in req.headers)) {
     return next();
   }
